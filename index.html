@@ -392,6 +392,7 @@
         .signup.done form { display:none; }
         .signup.done #nl-ok { display:block; }
         #nl-ok h3 { font-size:2.2rem; margin-bottom:8px; }
+        #nl-gift { margin-top:20px; }
         @media (max-width:600px) { .signup { padding:36px 22px; border-radius:24px; } }
 
         /* Enlaces de interés */
@@ -666,7 +667,7 @@
             <div class="wrap">
                 <div class="signup fade" id="signup">
                     <h2>Avísame de la próxima novela</h2>
-                    <p class="lead">Déjame tu correo y te escribiré cuando salga un libro nuevo. Solo avisos de novedades, sin correo basura.</p>
+                    <p class="lead" id="nl-lead">Déjame tu correo y te escribiré cuando salga un libro nuevo. Solo avisos de novedades, sin correo basura.</p>
 
                     <form id="nl-form" novalidate>
                         <label class="f" for="nl-email">Tu correo electrónico</label>
@@ -678,14 +679,15 @@
                         <label class="consent"><input type="checkbox" id="nl-consent" required><span>Acepto recibir por correo avisos de nuevos libros y que se guarde mi dirección con ese fin. Puedo darme de baja cuando quiera.</span></label>
                         <details>
                             <summary>Información sobre protección de datos</summary>
-                            <p><strong>Responsable:</strong> Josep Català. <strong>Finalidad:</strong> enviarte avisos sobre nuevos libros y novedades. <strong>Legitimación:</strong> tu consentimiento. <strong>Destinatarios:</strong> el proveedor del servicio de correo que uso para enviar los avisos. <strong>Derechos:</strong> puedes acceder a tus datos, rectificarlos o suprimirlos, y retirar tu consentimiento en cualquier momento; cada correo incluirá un enlace para darte de baja.<span id="nl-contact"></span></p>
+                            <p><strong>Responsable:</strong> Josep Català. <strong>Finalidad:</strong> enviarte avisos sobre nuevos libros y novedades. <strong>Legitimación:</strong> tu consentimiento. <strong>Destinatarios:</strong> los proveedores que usa esta web para recibir el formulario y enviarte los avisos (el servicio de formularios Web3Forms y mi correo electrónico). <strong>Derechos:</strong> puedes acceder a tus datos, rectificarlos o suprimirlos, y retirar tu consentimiento en cualquier momento; cada correo incluirá un enlace para darte de baja.<span id="nl-contact"></span></p>
                         </details>
                         <p id="nl-status" role="status" aria-live="polite"></p>
                     </form>
 
                     <div id="nl-ok" role="status">
                         <h3>¡Gracias!</h3>
-                        <p>Revisa tu bandeja de entrada: es posible que te llegue un correo para confirmar tu suscripción.</p>
+                        <p id="nl-ok-text">Ya estás apuntado. Te escribiré cuando salga el próximo libro.</p>
+                        <p id="nl-gift" hidden><a class="btn" id="nl-gift-link" href="#" download>Descargar mi regalo</a></p>
                     </div>
                 </div>
             </div>
@@ -869,13 +871,16 @@
     })();
     </script>
     <script>
-    /* Suscripción por correo.
-       CONFIGURACIÓN: pega aquí los datos de tu servicio de correo (ver instrucciones en el chat).
-         action     -> dirección a la que se envía el formulario del servicio (Buttondown, Brevo, Mailchimp, etc.)
-         emailField -> nombre del campo del correo en ese servicio ("email" en la mayoría; "EMAIL" en Mailchimp)
-         extra      -> campos ocultos que pida el servicio, por ejemplo { b_xxxx: '' } en Mailchimp
-         contact    -> tu correo de contacto para ejercer derechos de datos (opcional, se muestra en el texto legal) */
-    const NEWSLETTER = { action: 'https://formsubmit.co/ajax/lofisoul51@gmail.com', emailField: 'email', extra: {}, contact: 'lofisoul51@gmail.com' };
+    /* Suscripción por correo con Web3Forms (cada suscripción te llega como un correo).
+       CONFIGURACIÓN:
+         accessKey -> la clave pública de tu formulario en Web3Forms (se puede dejar en el código)
+         contact   -> tu correo de contacto para el texto de protección de datos
+       REGALO (opcional): si pones aquí un archivo, al apuntarse el lector verá un botón para descargarlo.
+         file  -> ruta del archivo subido a GitHub, por ejemplo 'regalo/relato-regalo.epub'
+         title -> nombre que verá el lector, por ejemplo 'Relato de regalo'
+         desc  -> descripción corta opcional */
+    const NEWSLETTER = { action: 'https://api.web3forms.com/submit', accessKey: 'a1818a87-8bf3-45bf-b50d-c64704abc6f0', contact: 'lofisoul51@gmail.com' };
+    const GIFT = { file: 'regalo/la-ventana-oscura.epub', title: 'La ventana oscura', desc: 'una colección de trece relatos de misterio' };
 
     (function () {
         const form = document.getElementById('nl-form'); if (!form) return;
@@ -884,35 +889,35 @@
         const status = document.getElementById('nl-status'), box = document.getElementById('signup');
         if (NEWSLETTER.contact) document.getElementById('nl-contact').textContent = ' Para ejercer tus derechos, escríbeme a ' + NEWSLETTER.contact + '.';
 
+        if (GIFT.file) {
+            document.getElementById('nl-lead').textContent += ' Y de regalo, al apuntarte puedes descargar «' + GIFT.title + '»' + (GIFT.desc ? ', ' + GIFT.desc + ',' : '') + ' en formato epub.';
+            document.getElementById('nl-ok-text').textContent = 'Ya estás apuntado. Aquí tienes tu regalo y, además, te escribiré cuando salga el próximo libro.';
+            const link = document.getElementById('nl-gift-link');
+            link.href = GIFT.file; link.textContent = 'Descargar «' + GIFT.title + '» (epub)';
+            document.getElementById('nl-gift').hidden = false;
+        }
+
         form.addEventListener('submit', async e => {
             e.preventDefault(); status.textContent = '';
             if (!email.value.trim() || !email.checkValidity()) { status.textContent = 'Escribe un correo electrónico válido.'; email.focus(); return; }
             if (!consent.checked) { status.textContent = 'Marca la casilla para poder suscribirte.'; consent.focus(); return; }
             if (hp.value) { box.classList.add('done'); return; }              // los robots rellenan este campo oculto
-            if (!NEWSLETTER.action) { status.textContent = 'El formulario aún no está conectado a un servicio de correo.'; return; }
             btn.disabled = true; btn.textContent = 'Enviando…';
             try {
-                if (/formsubmit\.co\/ajax\//.test(NEWSLETTER.action)) {
-                    // Cada suscripción te llega como un correo a la dirección configurada
-                    const res = await fetch(NEWSLETTER.action, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
-                        body: JSON.stringify({
-                            email: email.value.trim(),
-                            _subject: 'Nueva suscripción: Avísame de la próxima novela',
-                            _template: 'table',
-                            mensaje: 'Quiere recibir un aviso cuando salga un libro nuevo.',
-                            consentimiento: 'Sí, casilla marcada el ' + new Date().toISOString()
-                        })
-                    });
-                    const out = await res.json().catch(() => ({}));
-                    if (!res.ok || out.success === 'false' || out.success === false) throw new Error('envío fallido');
-                } else {
-                    const body = new URLSearchParams();
-                    body.append(NEWSLETTER.emailField, email.value.trim());
-                    for (const k in NEWSLETTER.extra) body.append(k, NEWSLETTER.extra[k]);
-                    await fetch(NEWSLETTER.action, { method: 'POST', body, mode: 'no-cors' });
-                }
+                const res = await fetch(NEWSLETTER.action, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                    body: JSON.stringify({
+                        access_key: NEWSLETTER.accessKey,
+                        subject: 'Nueva suscripción: Avísame de la próxima novela',
+                        from_name: 'Web de Josep Català',
+                        email: email.value.trim(),
+                        mensaje: 'Quiere recibir un aviso cuando salga un libro nuevo.' + (GIFT.file ? ' Se le ofrece el regalo: ' + GIFT.title + '.' : ''),
+                        consentimiento: 'Sí, casilla marcada el ' + new Date().toISOString()
+                    })
+                });
+                const out = await res.json().catch(() => ({}));
+                if (!res.ok || out.success === false) throw new Error(out.message || 'envío fallido');
                 box.classList.add('done');
             } catch (err) {
                 status.textContent = 'No se ha podido enviar. Inténtalo de nuevo en un momento.';
